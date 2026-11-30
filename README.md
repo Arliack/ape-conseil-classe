@@ -27,7 +27,8 @@ ape-conseil-classe/
 │   ├── dev/questionnaire-exemple.json ← questions de départ, pour le développement local uniquement
 │   └── App.jsx, main.jsx, styles.css (charte APE)
 ├── public/logo-ape.png            ← À AJOUTER (logo APE 2025)
-├── apps-script/Code.gs            ← tout le backend (un seul fichier)
+├── apps-script/Code.gs            ← backend : questions, réponses, synthèse dans le Sheet
+├── apps-script/Presentations.gs   ← présentations Google Slides (menu APE)
 ├── apps-script/appsscript.json
 ├── tests/                         ← node --test, aucune dépendance
 ├── scripts/generer-exemple.js     ← npm run exemple
@@ -41,8 +42,9 @@ Tout se fait dans le Sheet, sans toucher au code ni au site :
 
 1. Onglet **`Questions`** : une ligne par question. Survolez les en-têtes pour l'aide de chaque colonne.
 2. Onglet **`Config`** : textes (titre, introduction, remerciement, date du prochain conseil,
-   contact, durée de conservation), liste des **classes** (colonne D, format « 6e A ») et des
-   **matières** (colonne E).
+   contact, durée de conservation), liste des **classes** (colonne D, format « 6e A »), des
+   **matières** (colonne E) et, facultatif, l'**effectif** de chaque classe (colonne F, en face de
+   la classe) pour le taux de réponse des présentations.
 3. Menu **APE > Publier les questions**. Le script vérifie tout. S'il y a une erreur, il indique la
    ligne et ne publie rien. Sinon, le site affiche la nouvelle version dès la prochaine ouverture.
 
@@ -63,6 +65,7 @@ l'onglet sans risque.
 | **Aide** | Petite phrase sous la question. |
 | **Libellé de « Précisez »** | Remplace « Précisez si vous le souhaitez » pour cette question. |
 | **Max caractères** | Longueur maximale d'un texte (1000 par défaut). |
+| **À surveiller** | Réponses à signaler aux délégués, séparées par `;` (`oui` pour le harcèlement, `élevé` pour la fatigue, `Pas bien`…). Comptées par classe dans les présentations. Majuscules indifférentes. |
 | **Identifiant** | Rempli à la publication : c'est le nom de la colonne dans `Reponses_Parents`. Vous pouvez le laisser vide. Si vous le saisissez, il est remis en forme (« temps méridien » devient `temps_meridien`). |
 
 Règles à respecter une fois des réponses reçues :
@@ -77,6 +80,32 @@ Règles à respecter une fois des réponses reçues :
   identifiant.
 
 Les deux premières questions (classe et nom de l'enfant) sont fixes et ne figurent pas dans l'onglet.
+
+## Présentations Google Slides
+
+Dans le Sheet : **APE > Générer les présentations (Google Slides)**. Le script crée, à côté du
+classeur, un dossier « Présentations conseils de classe – date heure » contenant :
+
+- **Synthèse collège** : couverture, participation par classe (avec le taux de réponse si la
+  colonne F « Effectif » de `Config` est remplie), baromètre par thème, détail de chaque question à
+  échelle, points forts et points de vigilance, réponses à surveiller, questions à choix, puis la
+  **vue par classe** (tableau de bord classes × thèmes coloré, réponses à surveiller par classe) et
+  une diapositive « Lire cette synthèse ». **Aucun commentaire de parent** n'y figure.
+- **Une présentation par classe** ayant des réponses : fiche « L'essentiel » (3 points forts, 3
+  points de vigilance, écarts de 10 points ou plus avec le collège), détail des questions avec le
+  repère du collège, réponses à surveiller, questions à choix (classe et collège), puis les
+  **commentaires des parents** sans les noms, triés par ordre alphabétique.
+
+Chaque génération crée un nouveau dossier : les anciennes présentations ne sont jamais écrasées.
+Le lien du dernier dossier est noté dans `Config`.
+
+- « Favorable » = part de « Très bien » + « Bien ». Une classe de moins de 3 réponses est grisée.
+- **Relire les commentaires** avant de diffuser une présentation de classe : une précision peut
+  citer un prénom.
+- Les polices (Oswald, Quicksand) et les couleurs suivent la charte APE. Le logo est chargé depuis le
+  site (`public/logo-ape.png`).
+- La première génération demande une nouvelle autorisation Google (créer des présentations et un
+  dossier dans le Drive).
 
 ## Mettre à jour la synthèse
 

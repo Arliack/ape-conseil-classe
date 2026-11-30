@@ -5,11 +5,12 @@ import vm from 'node:vm';
 const racine = new URL('../', import.meta.url);
 
 /**
- * Exécute apps-script/Code.gs dans un contexte isolé. Les services Google sont remplacés par
+ * Exécute les fichiers de apps-script/ dans un contexte isolé. Les services Google sont remplacés par
  * des bouchons minimaux : seules les fonctions pures sont testées ici.
  */
 export function chargerAppsScript() {
-  const code = readFileSync(new URL('apps-script/Code.gs', racine), 'utf8');
+  // Tous les fichiers .gs partagent la même portée globale, comme dans Apps Script.
+  const code = ['Code.gs', 'Presentations.gs'].map((f) => readFileSync(new URL('apps-script/' + f, racine), 'utf8')).join('\n');
   const contexte = {
     console,
     ContentService: {
@@ -20,7 +21,7 @@ export function chargerAppsScript() {
     },
   };
   vm.createContext(contexte);
-  vm.runInContext(code, contexte, { filename: 'Code.gs' });
+  vm.runInContext(code, contexte, { filename: 'apps-script' });
   return contexte;
 }
 

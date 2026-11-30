@@ -117,6 +117,20 @@ test('colonne Niveaux', () => {
   assert.match(construire([ligne('A', 'Q', 'Texte', '', { NIVEAUX: '2nde' })]).erreurs[0], /niveau « 2nde » inconnu \(niveaux des classes : 6e, 5e, 4e, 3e\)/);
 });
 
+test('colonne À surveiller', () => {
+  const res = construire([
+    ligne('Bien-être', 'Harcèlement', 'Choix unique', 'oui ; non ; ne souhaite pas répondre', { SURVEILLER: 'oui' }),
+    ligne('Rythme', 'Fatigue', 'Échelle 4 niveaux', '', { SURVEILLER: 'Moyen ; Pas bien' }),
+  ]);
+  assert.deepEqual(res.erreurs, []);
+  const qs = res.data.questionnaires.parents.questions.slice(2);
+  assert.deepEqual(qs[0].surveiller, ['oui']);
+  assert.deepEqual(qs[1].surveiller, ['Moyen', 'Pas bien']);
+  assert.deepEqual(construire([ligne('A', 'Q', 'Choix unique', 'oui ; non', { SURVEILLER: 'Oui' })]).data.questionnaires.parents.questions[2].surveiller, ['oui']);
+  assert.match(construire([ligne('A', 'Q', 'Choix unique', 'oui ; non', { SURVEILLER: 'Peut-être' })]).erreurs[0], /« Peut-être » ne fait pas partie/);
+  assert.match(construire([ligne('A', 'Q', 'Texte', '', { SURVEILLER: 'x' })]).erreurs[0], /inutile pour un texte/);
+});
+
 test('erreurs signalées avec le numéro de ligne', () => {
   const erreurs = (lignes) => construire(lignes).erreurs.join('\n');
   assert.match(erreurs([ligne('A', 'Q', 'Curseur')]), /Ligne 2 : type « Curseur » inconnu/);

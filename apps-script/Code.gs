@@ -1,5 +1,6 @@
 /**
- * @OnlyCurrentDoc  Le script n'a accès qu'à ce classeur, pas aux autres fichiers du Drive.
+ * Pas de @OnlyCurrentDoc : la génération des présentations (Presentations.gs) crée des fichiers
+ * Google Slides et un dossier dans le Drive.
  *
  * Questionnaire « conseil de classe » (parents) — APE du collège Raymond Queneau.
  *
@@ -44,7 +45,8 @@ var IDS_RESERVES = ['horodatage', 'id_reponse', 'version', 'classe', 'nom', 'sit
 
 var COL = {
   MASQUER: 0, THEME: 1, QUESTION: 2, TYPE: 3, OPTIONS: 4, OBLIGATOIRE: 5,
-  PRECISION_SI: 6, AFFICHER_SI: 7, NIVEAUX: 8, AIDE: 9, LIBELLE_PRECISION: 10, MAX: 11, ID: 12
+  PRECISION_SI: 6, AFFICHER_SI: 7, NIVEAUX: 8, AIDE: 9, LIBELLE_PRECISION: 10, MAX: 11, ID: 12,
+  SURVEILLER: 13
 };
 var ENTETES_QUESTIONS = [
   ['Masquer', 'Cocher pour retirer la question du formulaire sans perdre sa colonne de réponses.'],
@@ -59,7 +61,8 @@ var ENTETES_QUESTIONS = [
   ['Aide', 'Petite phrase d\'aide sous la question (facultatif).'],
   ['Libellé de « Précisez »', 'Remplace le libellé du champ de précision pour cette question (facultatif).'],
   ['Max caractères', 'Longueur maximale d\'un texte (1000 par défaut).'],
-  ['Identifiant', 'Rempli automatiquement à la publication. C\'est le nom de la colonne dans Reponses_Parents : ne pas le modifier une fois des réponses reçues.']
+  ['Identifiant', 'Rempli automatiquement à la publication. C\'est le nom de la colonne dans Reponses_Parents : ne pas le modifier une fois des réponses reçues.'],
+  ['À surveiller', 'Réponses à signaler aux délégués, séparées par « ; » (par exemple « oui » pour le harcèlement, « élevé » pour la fatigue). Elles sont comptées par classe dans les présentations. Vide = rien à signaler.']
 ];
 var TYPES = {
   'échelle 4 niveaux': { type: 'echelle4' },
@@ -276,6 +279,17 @@ function construireQuestionnaire_(lignes, config, version) {
       var horsNiveau = niveaux.filter(function (x) { return connus.indexOf(x) === -1; })[0];
       if (horsNiveau) { erreurs.push(n + 'niveau « ' + horsNiveau + ' » inconnu (niveaux des classes : ' + connus.join(', ') + ').'); return; }
       if (niveaux.length < connus.length) q.niveaux = niveaux;
+    }
+
+    var brutSurveiller = String(l[COL.SURVEILLER] || '').trim();
+    if (brutSurveiller) {
+      if (q.type === 'texte') { erreurs.push(n + '« À surveiller » est inutile pour un texte.'); return; }
+      // Sans tenir compte des majuscules : « Oui » retrouve l'option « oui ».
+      q.surveiller = decouper_(brutSurveiller).map(function (v) {
+        return options.filter(function (o) { return o.toLowerCase() === v.toLowerCase(); })[0] || v;
+      });
+      var horsOptions = q.surveiller.filter(function (v) { return options.indexOf(v) === -1; })[0];
+      if (horsOptions) { erreurs.push(n + '« À surveiller » : « ' + horsOptions + ' » ne fait pas partie des réponses possibles.'); return; }
     }
 
     var aide = String(l[COL.AIDE] || '').trim();
@@ -556,15 +570,18 @@ function lireConfig_(ss) {
   var params = {};
   var classes = [];
   var matieres = [];
+  var effectifs = {};   // colonne F, en face de chaque classe (facultatif)
   if (sh && sh.getLastRow() > 1) {
-    var v = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+    var v = sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues();
     v.forEach(function (l) {
       if (String(l[0]).trim()) params[String(l[0]).trim()] = String(l[1]).trim();
-      if (String(l[3]).trim()) classes.push(String(l[3]).trim());
+      var classe = String(l[3]).trim();
+      if (classe) classes.push(classe);
+      if (classe && Number(l[5]) > 0) effectifs[classe] = Number(l[5]);
       if (String(l[4]).trim()) matieres.push(String(l[4]).trim());
     });
   }
-  return { params: params, classes: classes, matieres: matieres };
+  return { params: params, classes: classes, matieres: matieres, effectifs: effectifs };
 }
 
 /* ========================================================================== */
@@ -627,14 +644,21 @@ function enregistrerReponse_(r, data) {
 
 function onOpen() {
   try {
-    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ONGLETS.QUESTIONS);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sh = ss.getSheetByName(ONGLETS.QUESTIONS);
     if (sh) assurerColonnesQuestions_(sh);
+    var config = ss.getSheetByName(ONGLETS.CONFIG);
+    if (config && !String(config.getRange('F1').getValue()).trim()) {
+      config.getRange('F1').setValue('Effectif (facultatif)').setFontWeight('bold')
+        .setNote('Nombre d\'élèves de la classe (en face de la classe, colonne D) : sert à afficher le taux de réponse dans les présentations.');
+    }
   } catch (err) {
     console.warn(err);
   }
   SpreadsheetApp.getUi().createMenu('APE')
     .addItem('Publier les questions', 'publierQuestions')
     .addItem('Mettre à jour la synthèse', 'buildSynthese')
+    .addItem('Générer les présentations (Google Slides)', 'genererPresentations')
     .addSeparator()
     .addItem('Installer / réparer le classeur', 'installer')
     .addToUi();
@@ -747,7 +771,7 @@ function assurerOngletConfig_(ss) {
   }
   if (sh) return sh;
   sh = ss.insertSheet(ONGLETS.CONFIG);
-  sh.getRange(1, 1, 1, 5).setValues([['Paramètre', 'Valeur', '', 'Classes', 'Matières']]).setFontWeight('bold');
+  sh.getRange(1, 1, 1, 6).setValues([['Paramètre', 'Valeur', '', 'Classes', 'Matières', 'Effectif (facultatif)']]).setFontWeight('bold');
   sh.getRange(2, 1, PARAMS_DEPART.length, 2).setValues(PARAMS_DEPART);
   sh.getRange(2, 4, CLASSES_DEPART.length, 1).setValues(CLASSES_DEPART.map(function (c) { return [c]; }));
   sh.getRange(2, 5, MATIERES_DEPART.length, 1).setValues(MATIERES_DEPART.map(function (m) { return [m]; }));
