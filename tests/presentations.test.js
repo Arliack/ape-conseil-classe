@@ -118,6 +118,28 @@ test('question réservée aux 4e / 3e : absente des diapositives d\'une classe d
   assert.ok(!JSON.stringify(plan[1].requetes).includes(libelle));
 });
 
+test('synthèse collège seule', () => {
+  const plan = brut(gs.preparerPresentations_(data, reponses(30, 2), { date: '30/11/2026', effectifs: {}, seulementCollege: true }));
+  assert.equal(plan.length, 1);
+  assert.match(plan[0].titre, /^Synthèse collège/);
+});
+
+test('À surveiller lu dans l\'onglet : remplace la publication, majuscules indifférentes', () => {
+  const d = JSON.parse(JSON.stringify(data));
+  gs.appliquerSurveiller_(d, { difficultes: ['OUI'], communication: [], integration: ['Pas bien', 'Inconnu'] });
+  const qs = d.questionnaires.parents.questions;
+  assert.deepEqual(qs.find((x) => x.id === 'difficultes').surveiller, ['Oui']);
+  assert.equal(qs.find((x) => x.id === 'communication').surveiller, undefined, 'case vidée = plus surveillé');
+  assert.deepEqual(qs.find((x) => x.id === 'integration').surveiller, ['Pas bien'], 'valeur inconnue ignorée');
+});
+
+test('propositions « À surveiller » : valeurs non vides', () => {
+  for (const [id, v] of Object.entries(gs.SURVEILLER_PROPOSES)) {
+    assert.match(id, /^[a-z][a-z0-9_]*$/);
+    assert.ok(gs.decouper_(v).length > 0);
+  }
+});
+
 test('pct_ et couleurs', () => {
   assert.equal(gs.pct_(0.456), '46 %');
   assert.equal(gs.pct_(null), '–');

@@ -658,7 +658,8 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('APE')
     .addItem('Publier les questions', 'publierQuestions')
     .addItem('Mettre à jour la synthèse', 'buildSynthese')
-    .addItem('Générer les présentations (Google Slides)', 'genererPresentations')
+    .addItem('Générer la synthèse collège (Google Slides)', 'genererSyntheseCollege')
+    .addItem('Générer les présentations collège + classes (Google Slides)', 'genererPresentations')
     .addSeparator()
     .addItem('Installer / réparer le classeur', 'installer')
     .addToUi();
@@ -729,6 +730,7 @@ function assurerColonnesQuestions_(sh) {
     }
     entetes = lire();
   });
+  preremplirSurveiller_(sh);   // Presentations.gs
 }
 
 function validationNiveaux_() {

@@ -28,26 +28,89 @@ var PRES = {
   REQUETES_PAR_LOT: 400
 };
 
+/**
+ * Proposition de départ pour la colonne « À surveiller » (questionnaire 2026-2027) : écrite dans
+ * l'onglet Questions si cette colonne est entièrement vide, puis modifiable librement.
+ * Choix : sécurité et harcèlement d'abord, puis charge (fatigue, devoirs, cartable) et suivi.
+ */
+var SURVEILLER_PROPOSES = {
+  l_eleve_a_t_il_connaissance_ou_fait_il_l: 'oui',             // moqueries, harcèlement
+  l_eleve_sait_il_a_quel_adulte_de_l_etabl: 'non ; ne sait pas',
+  l_eleve_se_sent_il_en_securite_aux_abord: 'non',
+  aed: 'Pas bien',                                            // sécurité au sein du collège
+  temps_meridien: 'élevé',                                    // fatigue en fin de journée
+  devoirs_soir: 'plus de 2 h',
+  le_poids_du_cartable_au_quotidien: 'Très lourd',
+  casier: 'compliqué'                                         // rattrapage des cours après une absence
+};
+
+function preremplirSurveiller_(sh) {
+  var v = sh.getDataRange().getValues();
+  var entetes = v[0].map(function (h) { return String(h).trim(); });
+  var cId = entetes.indexOf('Identifiant');
+  var cS = entetes.indexOf('À surveiller');
+  if (cId === -1 || cS === -1 || v.length < 2) return;
+  var lignes = v.slice(1);
+  if (lignes.some(function (l) { return String(l[cS]).trim(); })) return;
+  var colonne = lignes.map(function (l) { return [SURVEILLER_PROPOSES[String(l[cId]).trim()] || '']; });
+  if (colonne.some(function (c) { return c[0]; })) sh.getRange(2, cS + 1, colonne.length, 1).setValues(colonne);
+}
+
+/**
+ * La colonne « À surveiller » est lue dans l'onglet au moment de la génération : pas besoin de
+ * republier les questions pour la changer. Elle remplace ce qui a été publié. Fonction pure.
+ */
+function appliquerSurveiller_(data, parId) {
+  data.questionnaires[CLE].questions.forEach(function (qu) {
+    if (!Object.prototype.hasOwnProperty.call(parId, qu.id) || qu.type === 'texte') return;
+    var options = optionsDe_(qu, data);
+    var valeurs = parId[qu.id].map(function (v) {
+      return options.filter(function (o) { return o.toLowerCase() === v.toLowerCase(); })[0];
+    }).filter(Boolean);
+    if (valeurs.length) qu.surveiller = valeurs;
+    else delete qu.surveiller;
+  });
+  return data;
+}
+
+function surveillerDepuisOnglet_(ss) {
+  var sh = ss.getSheetByName(ONGLETS.QUESTIONS);
+  var parId = {};
+  if (!sh) return parId;
+  lireLignesQuestions_(sh).lignes.forEach(function (l) {
+    var id = String(l[COL.ID] || '').trim();
+    if (id) parId[id] = decouper_(l[COL.SURVEILLER]);
+  });
+  return parId;
+}
+
 /* ========================================================================== */
-/* Point d'entrée (menu)                                                       */
+/* Points d'entrée (menu)                                                      */
 /* ========================================================================== */
 
-function genererPresentations() {
+function genererSyntheseCollege() {
+  genererPresentations(true);
+}
+
+function genererPresentations(seulementCollege) {
+  seulementCollege = seulementCollege === true;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var data = lireQuestionnairePublie_();
   if (!data) throw new Error('Questions pas encore publiées : APE > Publier les questions.');
+  appliquerSurveiller_(data, surveillerDepuisOnglet_(ss));
   var lignes = lireReponses_(ss.getSheetByName(ONGLETS.REPONSES));
   if (!lignes.length) throw new Error('Aucune réponse dans ' + ONGLETS.REPONSES + '.');
 
   var tz = ss.getSpreadsheetTimeZone();
   var contexte = {
     date: Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy'),
-    effectifs: lireConfig_(ss).effectifs
+    effectifs: lireConfig_(ss).effectifs,
+    seulementCollege: seulementCollege
   };
   var plan = preparerPresentations_(data, lignes, contexte);
 
   var parent = DriveApp.getFileById(ss.getId()).getParents();
-  var nomDossier = 'Présentations conseils de classe – ' + Utilities.formatDate(new Date(), tz, "dd-MM-yyyy HH'h'mm");
+  var nomDossier = (seulementCollege ? 'Synthèse collège – ' : 'Présentations conseils de classe – ') + Utilities.formatDate(new Date(), tz, "dd-MM-yyyy HH'h'mm");
   var dossier = (parent.hasNext() ? parent.next() : DriveApp.getRootFolder()).createFolder(nomDossier);
 
   plan.forEach(function (p, i) {
@@ -65,7 +128,7 @@ function genererPresentations() {
 
   ecrireParam_(ss, 'Dernières présentations (automatique)', dossier.getUrl());
   var html = HtmlService.createHtmlOutput(
-    '<p style="font-family:Arial;font-size:14px">' + plan.length + ' présentations créées.</p>' +
+    '<p style="font-family:Arial;font-size:14px">' + (plan.length > 1 ? plan.length + ' présentations créées.' : 'Synthèse collège créée.') + '</p>' +
     '<p style="font-family:Arial;font-size:14px"><a href="' + dossier.getUrl() + '" target="_blank">Ouvrir le dossier « ' +
     nomDossier + ' »</a></p>' +
     '<p style="font-family:Arial;font-size:12px;color:#4a5560">Relisez les commentaires des parents avant de diffuser les présentations par classe.</p>'
@@ -176,7 +239,7 @@ function preparerPresentations_(data, lignes, contexte) {
   };
   var plan = [{ titre: 'Synthèse collège – conseils de classe ' + contexte.date, requetes: presentationCollege_(base) }];
   resClasses.forEach(function (r, i) {
-    if (!r.n) return;
+    if (!r.n || contexte.seulementCollege) return;
     plan.push({ titre: 'Synthèse ' + r.classe + ' – conseil de classe ' + contexte.date, requetes: presentationClasse_(base, r, 'c' + i) });
   });
   return plan;
@@ -484,7 +547,7 @@ function tableauDeBord_(d, b) {
 
 function tableauSurveiller_(d, b, surv) {
   var lignes = b.classes.filter(function (r) { return r.n; });
-  var cols = surv.slice(0, 6);
+  var cols = surv.slice(0, 8);
   var s = d.diapo('Réponses à surveiller par classe', 'Nombre de familles par classe (sur le nombre de réponses à la question)');
   var cellules = [['Classe'].concat(cols.map(function (x) { return x.libelle + ' : « ' + x.surveiller.join(' », « ') + ' »'; }))];
   var fonds = [[PRES.C.soft].concat(cols.map(function () { return PRES.C.soft; }))];

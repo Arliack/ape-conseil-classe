@@ -83,8 +83,20 @@ Les deux premières questions (classe et nom de l'enfant) sont fixes et ne figur
 
 ## Présentations Google Slides
 
-Dans le Sheet : **APE > Générer les présentations (Google Slides)**. Le script crée, à côté du
-classeur, un dossier « Présentations conseils de classe – date heure » contenant :
+Dans le Sheet, deux menus :
+
+- **APE > Générer la synthèse collège (Google Slides)** : la vue globale seule (dossier « Synthèse
+  collège – date heure ») ;
+- **APE > Générer les présentations collège + classes (Google Slides)** : la vue globale et une
+  présentation par classe (dossier « Présentations conseils de classe – date heure »).
+
+La colonne **À surveiller** de l'onglet Questions est lue au moment de la génération (pas besoin de
+republier). Une proposition de départ y est écrite automatiquement si elle est vide : harcèlement
+« oui », adulte référent « non / ne sait pas », sécurité aux abords « non », sécurité au collège
+« Pas bien », fatigue « élevé », devoirs « plus de 2 h », cartable « Très lourd », rattrapage
+« compliqué ».
+
+Contenu :
 
 - **Synthèse collège** : couverture, participation par classe (avec le taux de réponse si la
   colonne F « Effectif » de `Config` est remplie), baromètre par thème, détail de chaque question à
